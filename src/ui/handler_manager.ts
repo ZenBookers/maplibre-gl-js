@@ -53,6 +53,8 @@ export interface Handler {
     reset(): void;
     // Handlers can optionally implement these methods.
     // They are called with dom events whenever those dom evens are received.
+
+    // TODO: verify each event whether it has to be adjusted for dynamic window.
     readonly touchstart?: (e: TouchEvent, points: Array<Point>, mapTouches: Array<Touch>) => HandlerResult | void;
     readonly touchmove?: (e: TouchEvent, points: Array<Point>, mapTouches: Array<Touch>) => HandlerResult | void;
     readonly touchmoveWindow?: (e: TouchEvent, points: Array<Point>, mapTouches: Array<Touch>) => HandlerResult | void;
@@ -65,7 +67,7 @@ export interface Handler {
     readonly mouseupWindow?: (e: MouseEvent, point: Point) => HandlerResult | void;
     readonly dblclick?: (e: MouseEvent, point: Point) => HandlerResult | void;
     readonly contextmenu?: (e: MouseEvent) => HandlerResult | void;
-    readonly wheel?: (e: WheelEvent, point: Point) => HandlerResult | void;
+    readonly wheel?: (e: WheelEvent, point: Point, windowObject: any) => HandlerResult | void;
     readonly keydown?: (e: KeyboardEvent) => HandlerResult | void;
     readonly keyup?: (e: KeyboardEvent) => HandlerResult | void;
     /**
@@ -150,9 +152,11 @@ export class HandlerManager {
         passive?: boolean;
         capture?: boolean;
     } | undefined]>;
+    _optionsCache: CompleteMapOptions;
 
     constructor(map: Map, options: CompleteMapOptions) {
         this._map = map;
+        this._optionsCache = options;
         this._el = this._map.getCanvasContainer();
         this._handlers = [];
         this._handlersById = {};
@@ -167,50 +171,71 @@ export class HandlerManager {
 
         this._addDefaultHandlers(options);
 
-        const el = this._el;
+        //@ts-ignore
+        this._listeners = this.getListeners(this._el, options.documentElement, options.windowElement);
 
-        this._listeners = [
-            // This needs to be `passive: true` so that a double tap fires two
-            // pairs of touchstart/end events in iOS Safari 13. If this is set to
-            // `passive: false` then the second pair of events is only fired if
-            // preventDefault() is called on the first touchstart. Calling preventDefault()
-            // undesirably prevents click events.
-            [el, 'touchstart', {passive: true}],
-            // This needs to be `passive: false` so that scrolls and pinches can be
-            // prevented in browsers that don't support `touch-actions: none`, for example iOS Safari 12.
-            [el, 'touchmove', {passive: false}],
-            [el, 'touchend', undefined],
-            [el, 'touchcancel', undefined],
+        for (const [target, type, listenerOptions] of this._listeners) {
+            DOM.addEventListener(target, type, target === options.documentElement ? this.handleWindowEvent : this.handleEvent, listenerOptions);
+        }
+    }
 
-            [el, 'mousedown', undefined],
-            [el, 'mousemove', undefined],
-            [el, 'mouseup', undefined],
+    recreate(documentElement, windowObject) {
+        this.stop(false);
+        this.destroy();
+
+        this._handlers = [];
+        this._handlersById = {};
+        this._changes = [];
+
+        this._optionsCache.windowElement = windowObject;
+        this._optionsCache.documentElement = documentElement;
+
+        //@ts-ignore
+        this._listeners = this.getListeners(
+             this._el,
+             this._optionsCache.documentElement,
+             this._optionsCache.windowElement
+        );
+
+        this._addDefaultHandlers(this._optionsCache);
+
+        for (const [target, type, listenerOptions] of this._listeners) {
+            DOM.addEventListener(target, type, target === this._optionsCache.documentElement ? this.handleWindowEvent : this.handleEvent, listenerOptions);
+        }
+    }
+
+    getListeners(canvasElement, documentElement, windowObject) {
+        return ([
+            [canvasElement, 'touchstart', {passive: true}],
+            [canvasElement, 'touchmove', {passive: false}],
+            [canvasElement, 'touchend', undefined],
+            [canvasElement, 'touchcancel', undefined],
+
+            [canvasElement, 'mousedown', undefined],
+            [canvasElement, 'mousemove', undefined],
+            [canvasElement, 'mouseup', undefined],
 
             // Bind window-level event listeners for move and up/end events. In the absence of
             // the pointer capture API, which is not supported by all necessary platforms,
             // window-level event listeners give us the best shot at capturing events that
             // fall outside the map canvas element. Use `{capture: true}` for the move event
             // to prevent map move events from being fired during a drag.
-            [document, 'mousemove', {capture: true}],
-            [document, 'mouseup', undefined],
+            [documentElement, 'mousemove', {capture: true}],
+            [documentElement, 'mouseup', undefined],
 
-            [el, 'mouseover', undefined],
-            [el, 'mouseout', undefined],
-            [el, 'dblclick', undefined],
-            [el, 'click', undefined],
+            [canvasElement, 'mouseover', undefined],
+            [canvasElement, 'mouseout', undefined],
+            [canvasElement, 'dblclick', undefined],
+            [canvasElement, 'click', undefined],
 
-            [el, 'keydown', {capture: false}],
-            [el, 'keyup', undefined],
+            [canvasElement, 'keydown', {capture: false}],
+            [canvasElement, 'keyup', undefined],
 
-            [el, 'wheel', {passive: false}],
-            [el, 'contextmenu', undefined],
+            [canvasElement, 'wheel', {passive: false}],
+            [canvasElement, 'contextmenu', undefined],
 
-            [window, 'blur', undefined]
-        ];
-
-        for (const [target, type, listenerOptions] of this._listeners) {
-            DOM.addEventListener(target, type, target === document ? this.handleWindowEvent : this.handleEvent, listenerOptions);
-        }
+            [windowObject, 'blur', undefined]
+        ]);
     }
 
     destroy() {
@@ -387,9 +412,9 @@ export class HandlerManager {
 
             } else {
                 if (handler[eventName || e.type]) {
-                    if (isPointableEvent(e, eventName || e.type)){
+                    if (isPointableEvent(e, eventName || e.type, this._optionsCache.windowElement)){
                         const point = DOM.mousePos(this._map.getCanvas(), e);
-                        data = handler[eventName || e.type](e, point);
+                        data = handler[eventName || e.type](e, point, this._optionsCache.windowElement);
                     } else if (isTouchableEvent(e, eventName || e.type)) {
                         const eventTouches = e.touches;
                         const mapTouches = this._getMapTouches(eventTouches);

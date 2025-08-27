@@ -78,6 +78,8 @@ export type WebGLContextAttributesWithType = WebGLContextAttributes & {contextTy
  * The {@link Map} options object.
  */
 export type MapOptions = {
+    windowElement?: Window & typeof globalThis;
+    documentElement?: Document;
     /**
      * If `true`, the map's position (zoom, center latitude, center longitude, bearing, and pitch) will be synced with the hash fragment of the page's URL.
      * For example, `http://path/to/my/page.html#2.59/39.26/53.07/-24.1/60`.
@@ -667,10 +669,9 @@ export class Map extends Camera {
             if (!this._container) {
                 throw new Error(`Container '${resolvedOptions.container}' not found.`);
             }
-        } else if (resolvedOptions.container instanceof HTMLElement) {
-            this._container = resolvedOptions.container;
+        // Due to new window not having the same global "window" object
         } else {
-            throw new Error('Invalid type: \'container\' must be a String or HTMLElement.');
+            this._container = resolvedOptions.container;
         }
 
         if (resolvedOptions.maxBounds) {

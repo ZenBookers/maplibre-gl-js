@@ -168,13 +168,13 @@ export class ScrollZoomHandler implements Handler {
         return !isBypassed;
     }
 
-    wheel(e: WheelEvent) {
+    wheel(e: WheelEvent, _, windowObject) {
         if (!this.isEnabled()) return;
         if (this._shouldBePrevented(e)) {
             this._map.cooperativeGestures.notifyGestureBlocked('wheel_zoom', e);
             return;
         }
-        let value = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? e.deltaY * 40 : e.deltaY;
+        let value = e.deltaMode === (windowObject.WheelEvent ?? window.WheelEvent).DOM_DELTA_LINE ? e.deltaY * 40 : e.deltaY;
         const now = browser.now(),
             timeDelta = now - (this._lastWheelEventTime || 0);
 

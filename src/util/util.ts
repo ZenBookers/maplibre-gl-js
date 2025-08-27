@@ -1103,8 +1103,9 @@ export function isTouchableEvent(event: Event, eventType: string): event is Touc
     return touchableEvents[eventType] && 'touches' in event;
 }
 
-export function isPointableEvent(event: Event, eventType: string): event is MouseEvent {
-    return pointableEvents[eventType] && (event instanceof MouseEvent || event instanceof WheelEvent);
+export function isPointableEvent(event: Event, eventType: string, windowElement?: any): event is MouseEvent {
+    const windowElementCurrent = windowElement ?? window;
+    return pointableEvents[eventType] && (event instanceof windowElementCurrent.MouseEvent || windowElementCurrent.WheelEvent && event instanceof windowElementCurrent.WheelEvent);
 }
 
 export function isTouchableOrPointableType(eventType: string): boolean {
